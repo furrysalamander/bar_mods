@@ -21,6 +21,7 @@
       "dependencies": {
         "@bar-mods/bar-plugin": "workspace:*",
         "@bar-mods/opencode-runtime": "workspace:*",
+        "@bar-mods/sandbox": "workspace:*",
         "@bar-mods/shared": "workspace:*",
         "hono": "4.10.4",
       },
@@ -66,6 +67,10 @@
         "@opencode/sdk": "2.6.7",
         "effect": "4.1.0",
       },
+    },
+    "packages/sandbox": {
+      "name": "@bar-mods/sandbox",
+      "version": "0.1.0",
     },
     "packages/shared": {
       "name": "@bar-mods/shared",
@@ -176,6 +181,8 @@
     "@bar-mods/discord-bot": ["@bar-mods/discord-bot@workspace:apps/discord-bot"],
 
     "@bar-mods/opencode-runtime": ["@bar-mods/opencode-runtime@workspace:packages/opencode-runtime"],
+
+    "@bar-mods/sandbox": ["@bar-mods/sandbox@workspace:packages/sandbox"],
 
     "@bar-mods/shared": ["@bar-mods/shared@workspace:packages/shared"],
 

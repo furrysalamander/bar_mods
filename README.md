@@ -11,6 +11,7 @@ packages/
   shared/           Mod/collection/modpack logic, unit index, shared types
   opencode-runtime/ Shared @opencode/sdk host + LiteLLM provider config
   bar-plugin/       OpenCode server plugin: BAR tools, validation, save/build
+  sandbox/          Kubernetes Python sandbox pod runner
 apps/
   core/             Hono API + SSE event hub using the embedded OpenCode host
   web/              React/Vite workbench (Agent, Mod Library, Modpack, Units)
@@ -97,7 +98,10 @@ BAR_SANDBOX_MODE=local bun apps/core/src/index.ts
 | `LITELLM_BASE_URL` / `LITELLM_API_KEY` | LiteLLM gateway endpoint + key |
 | `BAR_DEFAULT_MODEL` | Default model ID (default `local/qwen`) |
 | `PORT` / `HOST` | Core listen address (default `0.0.0.0:8787`) |
-| `BAR_SANDBOX_MODE` | `disabled` (default) or `local` for dev |
+| `BAR_SANDBOX_MODE` | `disabled` (default), `local` for dev, or `kubernetes` |
+| `SANDBOX_IMAGE` / `SANDBOX_NAMESPACE` | Sandbox pod image/namespace (defaults `bar-python-sandbox:latest` / `bar-mods`) |
+| `SANDBOX_VOLUMES_PVC` / `SANDBOX_VOLUMES_ROOT` | Shared sandbox workspace PVC and its mount path in core (default `/sandbox-volumes`) |
+| `SANDBOX_MODS_PVC` / `SANDBOX_UNITS_PVC` | Read-only mods and unit-data PVCs mounted into sandboxes |
 | `CORE_URL` | Core URL used by the Discord bot |
 | `DISCORD_TOKEN` / `DISCORD_GUILD_ID` | Discord bot credentials/registration |
 | `BAR_MODS_WEB_URL` | Optional web UI link for bot messages |
@@ -107,7 +111,6 @@ BAR_SANDBOX_MODE=local bun apps/core/src/index.ts
 This branch contains the TS/Bun foundation and verified SDK host + BAR plugin
 tool calls. Still to do before cutover:
 
-- Kubernetes sandbox runner for `run_python` (replacing the dev-only local runner)
 - Ephemeral OpenCode runner pods / worktree orchestration
 - Separate `opencode-personal` V2 deployment for `code.furrysalamander.com`
 - Cluster manifests + secrets/image updates

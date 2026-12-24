@@ -4,6 +4,7 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { createBarPlugin } from "@bar-mods/bar-plugin";
 import { createRuntime, resolvePaths } from "@bar-mods/opencode-runtime";
+import { kubernetesSandboxFromEnv } from "@bar-mods/sandbox";
 import type { CollectionsPayload, ModSelection } from "@bar-mods/shared";
 import { BarCore } from "./core";
 import { runLocalPython } from "./local-sandbox";
@@ -18,6 +19,7 @@ export async function createCoreServer(): Promise<CoreServer> {
   const paths = resolvePaths();
   const webDist = resolve(process.env.BAR_WEB_DIST ?? resolve(import.meta.dir, "../../web/dist"));
   const sandboxMode = process.env.BAR_SANDBOX_MODE ?? "disabled";
+  const kubernetesSandbox = kubernetesSandboxFromEnv(process.env);
 
   let coreRef: BarCore | undefined;
   const plugin = createBarPlugin({
@@ -34,7 +36,9 @@ export async function createCoreServer(): Promise<CoreServer> {
               rootDir: paths.workspaceDir,
               timeoutMs: Number(process.env.BAR_SANDBOX_TIMEOUT_MS ?? 30_000),
             })
-        : undefined,
+        : kubernetesSandbox
+          ? (input) => kubernetesSandbox.runPython(input)
+          : undefined,
   });
 
   const agentsFile =
