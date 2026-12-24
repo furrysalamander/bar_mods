@@ -34,7 +34,10 @@ export function App() {
     api
       .health()
       .then((h) => {
-        setDefaultModel(h.defaultModel.includes("/") ? `${h.providerID}/${h.defaultModel}` : h.defaultModel);
+        const model = h.defaultModel.startsWith(`${h.providerID}/`)
+          ? h.defaultModel
+          : `${h.providerID}/${h.defaultModel}`;
+        setDefaultModel(model);
         setWorkspace(h.workspace);
       })
       .catch(() => {});

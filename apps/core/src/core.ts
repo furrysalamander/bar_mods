@@ -226,6 +226,9 @@ export class BarCore {
       for (const raw of data) {
         const model = toModelSummary(raw);
         if (!model.id) continue;
+        // Only expose the configured gateway's models in the workbench; ignore
+        // OpenCode's built-in/free catalog unless explicitly configured.
+        if (model.providerID !== this.runtime.providerID) continue;
         merged.set(`${model.providerID}/${model.id}`, model);
       }
     } catch (error) {
@@ -273,11 +276,24 @@ export class BarCore {
   }
 
   async switchModel(sessionID: string, model: string): Promise<void> {
-    const { providerID, id } = parseModelRef(model, this.runtime.providerID);
+    const { providerID, id } = await this.resolveModelRef(model);
     await this.runtime.opencode.sessions.switchModel({
       sessionID,
       model: { providerID, id } as any,
     });
+  }
+
+  private async resolveModelRef(model: string): Promise<{ providerID: string; id: string }> {
+    const providerID = this.runtime.providerID;
+    if (model.startsWith(`${providerID}/`)) {
+      return { providerID, id: model.slice(providerID.length + 1) };
+    }
+    const models = await this.listModels();
+    const exact = models.find((candidate) => `${candidate.providerID}/${candidate.id}` === model);
+    if (exact) return { providerID: exact.providerID, id: exact.id };
+    // Bare gateway model IDs such as `local/qwen` contain a slash themselves;
+    // treat the whole string as the model ID under the configured provider.
+    return { providerID, id: model };
   }
 
   async getMessages(sessionID: string) {
@@ -347,14 +363,6 @@ export class BarCore {
   async cancelForm(sessionID: string, formID: string, message?: string) {
     await this.runtime.opencode.sessions.form.cancel({ sessionID, formID, ...(message ? { message } : {}) } as any);
   }
-}
-
-function parseModelRef(model: string, defaultProvider: string): { providerID: string; id: string } {
-  const slash = model.indexOf("/");
-  if (slash > 0) {
-    return { providerID: model.slice(0, slash), id: model.slice(slash + 1) };
-  }
-  return { providerID: defaultProvider, id: model };
 }
 
 function toPermission(raw: any): PendingPermission {
