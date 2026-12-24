@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import type {
   ChatMessage,
   ModelSummary,
@@ -452,7 +454,8 @@ export function AgentPage({ event, defaultModel, onDefaultModelChange, onToast }
                 <div className="message assistant streaming">
                   <div className="avatar"><Icon name="spark" size={16} /></div>
                   <div className="bubble">
-                    <div className="message-text">{streamingText}<span className="cursor" /></div>
+                    <MarkdownContent>{streamingText}</MarkdownContent>
+                    <span className="cursor" />
                   </div>
                 </div>
               ) : busy ? (
@@ -528,7 +531,7 @@ function MessageCard({ message }: { message: ChatMessage }) {
     return (
       <div className="message user">
         <div className="bubble user-bubble">
-          <div className="message-text">{message.text}</div>
+          <MarkdownContent>{message.text}</MarkdownContent>
         </div>
       </div>
     );
@@ -558,10 +561,10 @@ function MessageCard({ message }: { message: ChatMessage }) {
         {message.reasoning ? (
           <details className="reasoning">
             <summary>Reasoning</summary>
-            <div className="message-text">{message.reasoning}</div>
+            <MarkdownContent className="reasoning-body">{message.reasoning}</MarkdownContent>
           </details>
         ) : null}
-        {message.text ? <div className="message-text">{message.text}</div> : null}
+        {message.text ? <MarkdownContent>{message.text}</MarkdownContent> : null}
         {message.tools?.map((tool, index) => (
           <details className="tool-card" key={`${tool.id ?? tool.name}-${index}`}>
             <summary>
@@ -583,6 +586,55 @@ function MessageCard({ message }: { message: ChatMessage }) {
           <div className="message-text muted">(No text content)</div>
         ) : null}
       </div>
+    </div>
+  );
+}
+
+function extractText(node: ReactNode): string {
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(extractText).join("");
+  if (node && typeof node === "object" && "props" in node) {
+    return extractText((node as { props?: { children?: ReactNode } }).props?.children);
+  }
+  return "";
+}
+
+function MarkdownPre({ children }: { children?: ReactNode }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(extractText(children));
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    } catch {
+      // Clipboard unavailable.
+    }
+  };
+  return (
+    <div className="md-code-wrap">
+      <div className="md-code-head">
+        <span>code</span>
+        <button type="button" onClick={() => void copy()}>
+          {copied ? "Copied" : "Copy"}
+        </button>
+      </div>
+      <pre>{children}</pre>
+    </div>
+  );
+}
+
+function MarkdownContent({ children, className = "" }: { children: string; className?: string }) {
+  return (
+    <div className={`markdown-body ${className}`}>
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm]}
+        components={{
+          a: ({ node: _node, ...props }) => <a {...props} target="_blank" rel="noreferrer noopener" />,
+          pre: ({ children }) => <MarkdownPre>{children}</MarkdownPre>,
+        }}
+      >
+        {children}
+      </ReactMarkdown>
     </div>
   );
 }
