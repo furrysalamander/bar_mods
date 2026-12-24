@@ -50,6 +50,7 @@ export function AgentPage({ event, defaultModel, onDefaultModelChange, onToast }
   const [model, setModel] = useState(defaultModel);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const selectedRef = useRef(selectedId);
+  const lastEventIdRef = useRef<string | null>(null);
   selectedRef.current = selectedId;
 
   useEffect(() => {
@@ -121,6 +122,9 @@ export function AgentPage({ event, defaultModel, onDefaultModelChange, onToast }
 
   useEffect(() => {
     if (!event) return;
+    const eventId = typeof event.id === "string" ? event.id : null;
+    if (eventId && eventId === lastEventIdRef.current) return;
+    if (eventId) lastEventIdRef.current = eventId;
     const sid: string | undefined = event.data?.sessionID ?? event.data?.form?.sessionID;
     const activeId = selectedRef.current;
 
@@ -133,13 +137,35 @@ export function AgentPage({ event, defaultModel, onDefaultModelChange, onToast }
       setBusy(true);
       return;
     }
+    if (event.type === "session.text.started" || event.type === "session.step.started") {
+      if (sid === activeId) {
+        // A new assistant text part/step begins; drop any streamed draft from
+        // the previous tool-call turn so it doesn't stack into the next bubble.
+        setStreamingText("");
+        setBusy(true);
+      }
+      return;
+    }
     if (event.type === "session.text.ended" && sid === activeId) {
       setBusy(true);
+      setStreamingText("");
       void refreshMessages(activeId);
       return;
     }
-    if (event.type === "session.tool.called" || event.type === "session.tool.success" || event.type === "session.tool.failed") {
-      if (sid === activeId) void refreshMessages(activeId);
+    if (
+      event.type === "session.tool.called" ||
+      event.type === "session.tool.success" ||
+      event.type === "session.tool.failed" ||
+      event.type === "session.tool.progress"
+    ) {
+      if (sid === activeId) {
+        setStreamingText("");
+        void refreshMessages(activeId);
+      }
+      return;
+    }
+    if (event.type === "session.message.content.updated" && sid === activeId) {
+      void refreshMessages(activeId);
       return;
     }
     if (
