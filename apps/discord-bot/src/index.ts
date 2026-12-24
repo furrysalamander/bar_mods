@@ -301,6 +301,46 @@ async function handleEvent(event: CoreEvent) {
     return;
   }
 
+  if (event.type === "bar.mod.encoded") {
+    const active = findActiveForSession(String(event.data?.sourceSessionId ?? event.data?.sessionID ?? ""));
+    if (!active) return;
+    await sendEncodedArtifact(
+      active,
+      String(event.data?.b64Filename ?? ""),
+      typeof event.data?.filename === "string" ? event.data.filename : undefined,
+    );
+    return;
+  }
+
+  if (event.type === "bar.modpack.built") {
+    const active = findActiveForSession(String(event.data?.sourceSessionId ?? ""));
+    if (!active) return;
+    await sendModpackArtifacts(
+      active,
+      String(event.data?.luaFilename ?? "modpack.lua"),
+      String(event.data?.b64Filename ?? "modpack.b64"),
+    );
+    return;
+  }
+
+  if (event.type === "bar.file.attached") {
+    const sessionID = String(event.data?.sessionID ?? event.data?.sourceSessionId ?? "");
+    const active = findActiveForSession(sessionID);
+    const filename = String(event.data?.filename ?? "");
+    if (!active || !filename) return;
+    try {
+      const { buffer } = await core.sessionFile(sessionID, filename);
+      const attachment = new AttachmentBuilder(buffer, { name: filename });
+      await active.channel.send({ content: `📎 ${filename}`, files: [attachment] });
+    } catch (error) {
+      console.error("[bot] failed to send session file", filename, error);
+      await active.channel
+        .send({ content: `❌ Could not attach ${filename}: ${error instanceof Error ? error.message : String(error)}` })
+        .catch(() => {});
+    }
+    return;
+  }
+
   if (event.type === "bar.mod.saved") {
     const filename = String(event.data?.filename ?? "");
     if (!filename) return;
@@ -374,6 +414,49 @@ async function sendModAttachment(active: ActiveSession, filename: string) {
     });
   } catch (error) {
     console.error("[bot] failed to send mod attachment", filename, error);
+  }
+}
+
+function findActiveForSession(sessionID?: string): ActiveSession | undefined {
+  if (!sessionID) return undefined;
+  return activeSessions.get(sessionID);
+}
+
+async function sendEncodedArtifact(active: ActiveSession, b64Filename: string, sourceFilename?: string) {
+  try {
+    const { content } = await core.output(b64Filename);
+    const attachment = new AttachmentBuilder(Buffer.from(content, "utf8"), { name: b64Filename });
+    await active.channel.send({
+      content: `🔐 Encoded artifact attached: **${b64Filename}**${sourceFilename ? ` (from ${sourceFilename})` : ""}\nUse the contents inside the \`.b64\` file with \`!bset tweakdefs …\`.`,
+      files: [attachment],
+    });
+  } catch (error) {
+    console.error("[bot] failed to send encoded artifact", b64Filename, error);
+    await active.channel
+      .send({ content: `❌ Could not attach ${b64Filename}: ${error instanceof Error ? error.message : String(error)}` })
+      .catch(() => {});
+  }
+}
+
+async function sendModpackArtifacts(active: ActiveSession, luaFilename: string, b64Filename: string) {
+  try {
+    const [{ content: lua }, { content: b64 }] = await Promise.all([
+      core.output(luaFilename),
+      core.output(b64Filename),
+    ]);
+    const files = [
+      new AttachmentBuilder(Buffer.from(lua, "utf8"), { name: luaFilename }),
+      new AttachmentBuilder(Buffer.from(b64, "utf8"), { name: b64Filename }),
+    ];
+    await active.channel.send({
+      content: `📦 Modpack built and attached: **${luaFilename}** + **${b64Filename}**`,
+      files,
+    });
+  } catch (error) {
+    console.error("[bot] failed to send modpack artifacts", error);
+    await active.channel
+      .send({ content: `❌ Could not attach modpack: ${error instanceof Error ? error.message : String(error)}` })
+      .catch(() => {});
   }
 }
 

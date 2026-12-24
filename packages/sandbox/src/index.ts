@@ -1,6 +1,7 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { sessionWorkspaceKey } from "@bar-mods/shared";
 
 export interface PythonSandboxResult {
   exitCode: number;
@@ -128,7 +129,7 @@ export class KubernetesSandbox {
     description: string;
     sessionID?: string;
   }): Promise<PythonSandboxResult> {
-    const sessionKey = (input.sessionID ?? "default").replace(/[^a-zA-Z0-9_.-]/g, "_").slice(0, 60);
+    const sessionKey = sessionWorkspaceKey(input.sessionID);
     const sessionDir = join(this.options.volumesRoot, sessionKey);
     mkdirSync(sessionDir, { recursive: true });
     chmodSync(sessionDir, 0o777);

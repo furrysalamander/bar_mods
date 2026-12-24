@@ -1,11 +1,17 @@
-import { existsSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { resolve, sep } from "node:path";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { createBarPlugin } from "@bar-mods/bar-plugin";
 import { createRuntime, resolvePaths } from "@bar-mods/opencode-runtime";
 import { kubernetesSandboxFromEnv } from "@bar-mods/sandbox";
-import type { CollectionsPayload, ModSelection } from "@bar-mods/shared";
+import {
+  assertSafeAttachmentName,
+  encodeLuaToB64,
+  sessionWorkspaceKey,
+  type CollectionsPayload,
+  type ModSelection,
+} from "@bar-mods/shared";
 import { BarCore } from "./core";
 import { runLocalPython } from "./local-sandbox";
 
@@ -20,6 +26,7 @@ export async function createCoreServer(): Promise<CoreServer> {
   const webDist = resolve(process.env.BAR_WEB_DIST ?? resolve(import.meta.dir, "../../web/dist"));
   const sandboxMode = process.env.BAR_SANDBOX_MODE ?? "disabled";
   const kubernetesSandbox = kubernetesSandboxFromEnv(process.env);
+  const sandboxVolumesRoot = process.env.SANDBOX_VOLUMES_ROOT ?? "/sandbox-volumes";
 
   let coreRef: BarCore | undefined;
   const plugin = createBarPlugin({
@@ -28,6 +35,36 @@ export async function createCoreServer(): Promise<CoreServer> {
     unitsDir: paths.unitsDir,
     barSourceDir: paths.barSourceDir,
     onModSaved: (event) => coreRef?.recordModSaved(event),
+    volumesRoot: sandboxVolumesRoot,
+    onEncoded: (event) =>
+      coreRef?.broadcast({
+        type: "bar.mod.encoded",
+        data: {
+          filename: event.filename,
+          b64Filename: event.b64Filename,
+          test: event.test,
+          sourceSessionId: event.sessionID,
+        },
+      }),
+    onModpackBuilt: (event) =>
+      coreRef?.broadcast({
+        type: "bar.modpack.built",
+        data: {
+          sourceSessionId: event.sessionID,
+          luaFilename: "modpack.lua",
+          b64Filename: "modpack.b64",
+          selected: event.result.selected,
+        },
+      }),
+    onFileReady: (event) =>
+      coreRef?.broadcast({
+        type: "bar.file.attached",
+        data: {
+          sessionID: event.sessionID,
+          sourceSessionId: event.sessionID,
+          filename: event.filename,
+        },
+      }),
     runPython:
       sandboxMode === "local"
         ? (input) =>
@@ -278,6 +315,17 @@ export async function createCoreServer(): Promise<CoreServer> {
   // Mods
   app.get("/api/mods", (c) => c.json({ mods: core.listMods() }));
 
+  app.get("/api/mods/:filename/encoded", (c) => {
+    try {
+      const filename = assertSafeAttachmentName(c.req.param("filename"));
+      const content = core.getModContent(filename);
+      const b64 = encodeLuaToB64(content);
+      return c.json({ filename, b64, bsetCommand: `!bset tweakdefs ${b64}` });
+    } catch (error) {
+      return c.json({ error: errorMessage(error) }, 404);
+    }
+  });
+
   app.get("/api/mods/:filename", (c) => {
     try {
       return c.json({ mod: core.getMod(c.req.param("filename")) });
@@ -334,6 +382,37 @@ export async function createCoreServer(): Promise<CoreServer> {
       const body = await c.req.json();
       const selections = (body?.selections ?? {}) as ModSelection;
       return c.json(core.buildModpack(selections));
+    } catch (error) {
+      return c.json({ error: errorMessage(error) }, 400);
+    }
+  });
+
+  // Output artifacts (encoded mods, built modpacks)
+  app.get("/api/output/:filename", (c) => {
+    try {
+      const filename = assertSafeAttachmentName(c.req.param("filename"));
+      const filePath = resolve(paths.outputDir, filename);
+      if (!existsSync(filePath) || !statSync(filePath).isFile()) {
+        return c.json({ error: `Output file not found: ${filename}` }, 404);
+      }
+      return c.json({ filename, content: readFileSync(filePath, "utf8") });
+    } catch (error) {
+      return c.json({ error: errorMessage(error) }, 400);
+    }
+  });
+
+  // Session sandbox workspace files
+  app.get("/api/sessions/:id/files/:filename", (c) => {
+    try {
+      const filename = assertSafeAttachmentName(c.req.param("filename"));
+      const key = sessionWorkspaceKey(c.req.param("id"));
+      const filePath = resolve(sandboxVolumesRoot, key, filename);
+      if (!existsSync(filePath) || !statSync(filePath).isFile()) {
+        return c.json({ error: `Session file not found: ${filename}` }, 404);
+      }
+      return new Response(Bun.file(filePath), {
+        headers: { "Cache-Control": "no-store" },
+      });
     } catch (error) {
       return c.json({ error: errorMessage(error) }, 400);
     }

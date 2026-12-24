@@ -50,7 +50,11 @@ tweakdefs system, then save them with the provided tooling.
 4. Call `save_mod` with the final content. Report the filename and summarize what
    changed in plain language.
 5. If the user asks for a modpack or base64 payload, use `build_modpack` or
-   `encode_mod` as appropriate.
+   `encode_mod`. They write output files and the bot attaches them; **never
+   paste base64 into chat**. If a user asks for an encoded mod, call
+   `encode_mod` and mention that the `.b64` file is attached.
+6. For files produced in the Python sandbox workspace (charts, CSV, images),
+   use `list_session_files` / `read_session_file` and attach with `send_file`.
 
 ## Constraints
 

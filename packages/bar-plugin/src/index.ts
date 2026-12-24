@@ -1,6 +1,11 @@
+import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
+import { join } from "node:path";
 import { Plugin } from "@opencode/plugin";
 import {
+  assertSafeAttachmentName,
   buildModpack,
+  encodeModToOutput,
+  sessionWorkspaceKey,
   encodeSingleMod,
   analyzeModContent,
   formatUnitTree,
@@ -25,6 +30,21 @@ export interface BarPluginOptions {
   unitsDir: string;
   barSourceDir: string;
   onModSaved?: (event: { filename: string; description?: string; sessionID?: string }) => void;
+  onEncoded?: (event: {
+    filename: string;
+    b64Filename: string;
+    base64: string;
+    bsetCommand: string;
+    b64Path: string;
+    test: boolean;
+    sessionID?: string;
+  }) => void;
+  onModpackBuilt?: (event: {
+    result: ReturnType<typeof buildModpack>;
+    sessionID?: string;
+  }) => void;
+  onFileReady?: (event: { sessionID: string; filename: string }) => void;
+  volumesRoot?: string;
   runPython?: (input: {
     code: string;
     description: string;
@@ -303,18 +323,19 @@ export function createBarPlugin(options: BarPluginOptions) {
             required: ["selections"],
             additionalProperties: false,
           },
-          execute: async (raw) => {
+          execute: async (raw, context) => {
             const { selections } = inputAs<{ selections: ModSelection }>(raw);
             if (!selections || typeof selections !== "object") {
               return text("Error: selections object is required.");
             }
             try {
               const result = buildModpack(options.modsDir, options.outputDir, selections);
+              options.onModpackBuilt?.({ result, sessionID: context.sessionID });
               return text(
                 [
                   `Built modpack with ${Object.keys(result.selected).length} mod(s).`,
                   `Output: ${result.outputPath} / ${result.b64Path}`,
-                  `Command: ${result.bsetCommand}`,
+                  "The modpack files will be attached to the chat. Do not paste the base64 into the response.",
                 ].join("\n"),
               );
             } catch (error) {
@@ -335,11 +356,15 @@ export function createBarPlugin(options: BarPluginOptions) {
             required: ["filename"],
             additionalProperties: false,
           },
-          execute: async (raw) => {
+          execute: async (raw, context) => {
             const { filename, test } = inputAs<{ filename: string; test?: boolean }>(raw);
             try {
-              const b64 = encodeSingleMod(options.modsDir, filename, test ? "Test" : "Normal");
-              return text(`!bset tweakdefs ${b64}`);
+              const result = encodeModToOutput(options.modsDir, options.outputDir, filename, Boolean(test));
+              options.onEncoded?.({ ...result, sessionID: context.sessionID });
+              return text(
+                `Encoded ${result.filename} to ${result.b64Path} (${result.base64.length} base64 chars). ` +
+                  "The .b64 file will be attached to the chat by the bot; do not paste the base64 into the message.",
+              );
             } catch (error) {
               return text(`Error: ${error instanceof Error ? error.message : String(error)}`);
             }
@@ -395,6 +420,84 @@ export function createBarPlugin(options: BarPluginOptions) {
               return text(parts.join("\n"));
             } catch (error) {
               return text(`Error running Python: ${error instanceof Error ? error.message : String(error)}`);
+            }
+          },
+        });
+
+        editor.add({
+          name: "list_session_files",
+          description:
+            "List files created in this session's Python sandbox workspace (for example charts or analysis output).",
+          input: EMPTY_OBJECT_SCHEMA,
+          execute: async (_raw, context) => {
+            if (!options.volumesRoot) return text("Session workspace is not configured in this environment.");
+            const dir = join(options.volumesRoot, sessionWorkspaceKey(String(context.sessionID)));
+            if (!existsSync(dir)) return text("No files have been created in this session workspace yet.");
+            const entries = readdirSync(dir)
+              .filter((name) => !name.startsWith("."))
+              .map((name) => {
+                try {
+                  const stat = statSync(join(dir, name));
+                  return stat.isFile() ? `${name} (${stat.size} bytes)` : `${name}/`;
+                } catch {
+                  return name;
+                }
+              });
+            return text(entries.length ? entries.join("\n") : "(no files)");
+          },
+        });
+
+        editor.add({
+          name: "read_session_file",
+          description: "Read a text file from this session's sandbox workspace.",
+          input: {
+            type: "object",
+            properties: {
+              filename: { type: "string", description: "Filename in the session workspace, e.g. chart.csv" },
+            },
+            required: ["filename"],
+            additionalProperties: false,
+          },
+          execute: async (raw, context) => {
+            if (!options.volumesRoot) return text("Session workspace is not configured in this environment.");
+            const { filename } = inputAs<{ filename: string }>(raw);
+            try {
+              const safe = assertSafeAttachmentName(filename);
+              const filePath = join(options.volumesRoot, sessionWorkspaceKey(String(context.sessionID)), safe);
+              if (!existsSync(filePath)) return text(`File '${safe}' was not found in the session workspace.`);
+              const content = readFileSync(filePath, "utf8");
+              return text(content.length > 4000 ? `${content.slice(0, 4000)}\n... (truncated)` : content);
+            } catch (error) {
+              return text(`Error: ${error instanceof Error ? error.message : String(error)}`);
+            }
+          },
+        });
+
+        editor.add({
+          name: "send_file",
+          description:
+            "Attach an existing file from this session's sandbox workspace to the user's chat (Discord attachment / " +
+            "web event). Use this for charts, images, data exports, or any generated artifact; never paste base64.",
+          input: {
+            type: "object",
+            properties: {
+              filename: { type: "string", description: "Filename in the session workspace, e.g. chart.png" },
+              description: { type: "string", description: "Optional caption describing the file." },
+            },
+            required: ["filename"],
+            additionalProperties: false,
+          },
+          execute: async (raw, context) => {
+            if (!options.volumesRoot) return text("Session workspace is not configured in this environment.");
+            const { filename, description } = inputAs<{ filename: string; description?: string }>(raw);
+            try {
+              const safe = assertSafeAttachmentName(filename);
+              const filePath = join(options.volumesRoot, sessionWorkspaceKey(String(context.sessionID)), safe);
+              if (!existsSync(filePath)) return text(`File '${safe}' was not found in the session workspace.`);
+              options.onFileReady?.({ sessionID: String(context.sessionID), filename: safe });
+              return text(`Attached ${safe}${description ? ` (${description})` : ""} to the chat.`);
+            } catch (error) {
+              return text(`Error: ${error instanceof Error ? error.message : String(error)}`);
             }
           },
         });

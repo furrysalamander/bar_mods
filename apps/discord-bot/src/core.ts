@@ -92,6 +92,26 @@ export class CoreClient {
     return this.request<CollectionsPayload>("/api/collections");
   }
 
+  output(filename: string) {
+    return this.request<{ filename: string; content: string }>(
+      `/api/output/${encodeURIComponent(filename)}`,
+    );
+  }
+
+  async sessionFile(sessionID: string, filename: string): Promise<{ buffer: Buffer; contentType: string }> {
+    const response = await fetch(
+      `${this.baseUrl}/api/sessions/${encodeURIComponent(sessionID)}/files/${encodeURIComponent(filename)}`,
+    );
+    if (!response.ok) {
+      const text = await response.text().catch(() => "");
+      throw new Error(`Session file HTTP ${response.status}${text ? `: ${text.slice(0, 200)}` : ""}`);
+    }
+    return {
+      buffer: Buffer.from(await response.arrayBuffer()),
+      contentType: response.headers.get("content-type") ?? "application/octet-stream",
+    };
+  }
+
   buildModpack(selections: Record<string, "Normal" | "Test">) {
     return this.request<BuildModpackResult>("/api/modpacks/build", {
       method: "POST",

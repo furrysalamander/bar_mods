@@ -95,6 +95,10 @@ export const api = {
     }),
   deleteMod: (filename: string) =>
     request<{ ok: true }>(`/api/mods/${encodeURIComponent(filename)}`, { method: "DELETE" }),
+  encodedMod: (filename: string) =>
+    request<{ filename: string; b64: string; bsetCommand: string }>(
+      `/api/mods/${encodeURIComponent(filename)}/encoded`,
+    ),
   collections: () => request<CollectionsPayload>("/api/collections"),
   saveCollections: (payload: CollectionsPayload) =>
     request<CollectionsPayload>("/api/collections", {

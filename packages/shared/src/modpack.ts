@@ -104,6 +104,40 @@ export function encodeSingleMod(
   return encodeLuaToB64(content + (mode === "Test" ? TEST_INJECTION_LOGIC : ""));
 }
 
+
+export interface EncodedModResult {
+  filename: string;
+  b64Filename: string;
+  b64Path: string;
+  base64: string;
+  bsetCommand: string;
+  test: boolean;
+}
+
+export function encodeModToOutput(
+  modsDir: string,
+  outputDir: string,
+  filename: string,
+  test = false,
+): EncodedModResult {
+  const safe = assertSafeModFilename(filename);
+  const content = readModFile(modsDir, safe);
+  const lua = content + (test ? TEST_INJECTION_LOGIC : "");
+  const base64 = encodeLuaToB64(lua);
+  const b64Filename = safe.replace(/\.lua$/, ".b64");
+  mkdirSync(outputDir, { recursive: true });
+  const b64Path = join(outputDir, b64Filename);
+  writeFileSync(b64Path, base64, "utf8");
+  return {
+    filename: safe,
+    b64Filename,
+    b64Path,
+    base64,
+    bsetCommand: `!bset tweakdefs ${base64}`,
+    test,
+  };
+}
+
 export function readExistingCollections(path: string): {
   collections: Record<string, ModSelection>;
   last: string | null;

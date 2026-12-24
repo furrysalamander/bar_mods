@@ -73,6 +73,9 @@
     "packages/sandbox": {
       "name": "@bar-mods/sandbox",
       "version": "0.1.0",
+      "dependencies": {
+        "@bar-mods/shared": "workspace:*",
+      },
     },
     "packages/shared": {
       "name": "@bar-mods/shared",

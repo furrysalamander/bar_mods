@@ -35,6 +35,7 @@ export function ModsPage({ event, onToast }: Props) {
   const [draft, setDraft] = useState<{ filename: string; content: string } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [encoding, setEncoding] = useState(false);
 
   const loadMods = async () => {
     try {
@@ -138,6 +139,19 @@ export function ModsPage({ event, onToast }: Props) {
       onToast("Copied to clipboard");
     } catch {
       onToast("Clipboard unavailable");
+    }
+  };
+
+  const copyBsetCommand = async (filename: string) => {
+    setEncoding(true);
+    try {
+      const { bsetCommand } = await api.encodedMod(filename);
+      await navigator.clipboard.writeText(bsetCommand);
+      onToast("Copied !bset tweakdefs command");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setEncoding(false);
     }
   };
 
@@ -270,6 +284,14 @@ export function ModsPage({ event, onToast }: Props) {
                     onClick={() => downloadCode(selectedInfo.filename, content)}
                   >
                     <Icon name="download" size={16} />
+                  </button>
+                  <button
+                    className="btn ghost small"
+                    disabled={encoding}
+                    title="Copy !bset tweakdefs command"
+                    onClick={() => void copyBsetCommand(selectedInfo.filename)}
+                  >
+                    {encoding ? "Encoding…" : "Copy !bset"}
                   </button>
                   <button
                     className="btn ghost small"
