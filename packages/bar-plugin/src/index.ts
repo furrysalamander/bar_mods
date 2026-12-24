@@ -85,6 +85,7 @@ export function createBarPlugin(options: BarPluginOptions) {
                 type: "string",
                 description: "Unit name, ID, faction (armada/cortex/legion), category, or keyword.",
               },
+              limit: { type: "number", description: "Optional maximum number of results." },
             },
             required: ["query"],
             additionalProperties: false,
@@ -122,13 +123,20 @@ export function createBarPlugin(options: BarPluginOptions) {
                 minItems: 1,
                 description: "Unit IDs or relative paths to read in one call.",
               },
+              unit_id: {
+                type: "string",
+                description: "Convenience alias for a single unit ID.",
+              },
             },
-            required: ["unit_ids"],
             additionalProperties: false,
           },
           execute: async (raw) => {
-            const { unit_ids } = inputAs<{ unit_ids: string[] }>(raw);
-            const ids = Array.isArray(unit_ids) ? unit_ids.filter(Boolean) : [];
+            const { unit_ids, unit_id } = inputAs<{ unit_ids?: string[]; unit_id?: string }>(raw);
+            const ids = Array.isArray(unit_ids)
+              ? unit_ids.filter(Boolean)
+              : unit_id
+                ? [unit_id]
+                : [];
             if (!ids.length) return text("Error: no unit_ids provided.");
             const results = unitIndex.readRawUnits(ids);
             if (results.length === 1) return text(results[0]!.content);
@@ -173,20 +181,23 @@ export function createBarPlugin(options: BarPluginOptions) {
               unit_ids: {
                 type: "array",
                 items: { type: "string" },
-                minItems: 2,
-                maxItems: 6,
                 description: "Two to six unit IDs to compare.",
               },
+              units: {
+                type: "array",
+                items: { type: "string" },
+                description: "Alias for unit_ids.",
+              },
             },
-            required: ["unit_ids"],
             additionalProperties: false,
           },
           execute: async (raw) => {
-            const { unit_ids } = inputAs<{ unit_ids: string[] }>(raw);
-            if (!Array.isArray(unit_ids) || unit_ids.length < 2) {
+            const { unit_ids, units } = inputAs<{ unit_ids?: string[]; units?: string[] }>(raw);
+            const ids = Array.isArray(unit_ids) ? unit_ids : Array.isArray(units) ? units : [];
+            if (ids.length < 2) {
               return text("Error: need at least 2 unit IDs to compare.");
             }
-            return text(unitIndex.compare(unit_ids));
+            return text(unitIndex.compare(ids.slice(0, 6)));
           },
         });
 
@@ -212,14 +223,16 @@ export function createBarPlugin(options: BarPluginOptions) {
             type: "object",
             properties: {
               filename: { type: "string", description: "Filename in mods/, e.g. mega_tank.lua" },
+              path: { type: "string", description: "Alias for filename." },
             },
-            required: ["filename"],
             additionalProperties: false,
           },
           execute: async (raw) => {
-            const { filename } = inputAs<{ filename: string }>(raw);
+            const { filename, path } = inputAs<{ filename?: string; path?: string }>(raw);
+            const target = filename ?? path;
+            if (!target) return text("Error: filename is required.");
             try {
-              return text(readModFile(options.modsDir, filename));
+              return text(readModFile(options.modsDir, target));
             } catch (error) {
               return text(`Error: ${error instanceof Error ? error.message : String(error)}`);
             }
@@ -351,15 +364,17 @@ export function createBarPlugin(options: BarPluginOptions) {
             type: "object",
             properties: {
               filename: { type: "string", description: "Filename in mods/, e.g. mega_tank.lua" },
+              path: { type: "string", description: "Alias for filename." },
               test: { type: "boolean", description: "Append test-mode injection when true." },
             },
-            required: ["filename"],
             additionalProperties: false,
           },
           execute: async (raw, context) => {
-            const { filename, test } = inputAs<{ filename: string; test?: boolean }>(raw);
+            const { filename, path, test } = inputAs<{ filename?: string; path?: string; test?: boolean }>(raw);
+            const target = filename ?? path;
+            if (!target) return text("Error: filename is required.");
             try {
-              const result = encodeModToOutput(options.modsDir, options.outputDir, filename, Boolean(test));
+              const result = encodeModToOutput(options.modsDir, options.outputDir, target, Boolean(test));
               options.onEncoded?.({ ...result, sessionID: context.sessionID });
               return text(
                 `Encoded ${result.filename} to ${result.b64Path} (${result.base64.length} base64 chars). ` +
@@ -382,11 +397,11 @@ export function createBarPlugin(options: BarPluginOptions) {
               code: { type: "string", description: "Python source code to execute." },
               description: { type: "string", description: "Brief description of what the code does." },
             },
-            required: ["code", "description"],
+            required: ["code"],
             additionalProperties: false,
           },
           execute: async (raw, context) => {
-            const { code, description } = inputAs<{ code: string; description: string }>(raw);
+            const { code, description = "Running Python code" } = inputAs<{ code: string; description?: string }>(raw);
             if (!code?.trim()) return text("Error: no code provided.");
             if (!options.runPython) {
               return text(
@@ -454,15 +469,17 @@ export function createBarPlugin(options: BarPluginOptions) {
             type: "object",
             properties: {
               filename: { type: "string", description: "Filename in the session workspace, e.g. chart.csv" },
+              path: { type: "string", description: "Alias for filename." },
             },
-            required: ["filename"],
             additionalProperties: false,
           },
           execute: async (raw, context) => {
             if (!options.volumesRoot) return text("Session workspace is not configured in this environment.");
-            const { filename } = inputAs<{ filename: string }>(raw);
+            const { filename, path } = inputAs<{ filename?: string; path?: string }>(raw);
+            const target = filename ?? path;
+            if (!target) return text("Error: filename is required.");
             try {
-              const safe = assertSafeAttachmentName(filename);
+              const safe = assertSafeAttachmentName(target);
               const filePath = join(options.volumesRoot, sessionWorkspaceKey(String(context.sessionID)), safe);
               if (!existsSync(filePath)) return text(`File '${safe}' was not found in the session workspace.`);
               const content = readFileSync(filePath, "utf8");
@@ -482,16 +499,18 @@ export function createBarPlugin(options: BarPluginOptions) {
             type: "object",
             properties: {
               filename: { type: "string", description: "Filename in the session workspace, e.g. chart.png" },
+              path: { type: "string", description: "Alias for filename." },
               description: { type: "string", description: "Optional caption describing the file." },
             },
-            required: ["filename"],
             additionalProperties: false,
           },
           execute: async (raw, context) => {
             if (!options.volumesRoot) return text("Session workspace is not configured in this environment.");
-            const { filename, description } = inputAs<{ filename: string; description?: string }>(raw);
+            const { filename, path, description } = inputAs<{ filename?: string; path?: string; description?: string }>(raw);
+            const target = filename ?? path;
+            if (!target) return text("Error: filename is required.");
             try {
-              const safe = assertSafeAttachmentName(filename);
+              const safe = assertSafeAttachmentName(target);
               const filePath = join(options.volumesRoot, sessionWorkspaceKey(String(context.sessionID)), safe);
               if (!existsSync(filePath)) return text(`File '${safe}' was not found in the session workspace.`);
               options.onFileReady?.({ sessionID: String(context.sessionID), filename: safe });
