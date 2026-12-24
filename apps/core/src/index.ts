@@ -381,10 +381,20 @@ export async function createCoreServer(): Promise<CoreServer> {
       const candidate = resolve(root, relativePath || "index.html");
       const safe = candidate === root || candidate.startsWith(root + sep);
       if (safe && existsSync(candidate) && statSync(candidate).isFile()) {
-        return new Response(Bun.file(candidate));
+        const isAsset = relativePath.startsWith("assets/");
+        return new Response(Bun.file(candidate), {
+          headers: {
+            "Cache-Control": isAsset ? "public, max-age=31536000, immutable" : "no-store",
+          },
+        });
       }
+      // Missing build assets must not fall back to index.html (that returns HTML
+      // with a JS content-type mismatch for stale clients).
+      if (relativePath.startsWith("assets/")) return c.text("Not found", 404);
       const index = resolve(root, "index.html");
-      if (existsSync(index)) return new Response(Bun.file(index));
+      if (existsSync(index)) {
+        return new Response(Bun.file(index), { headers: { "Cache-Control": "no-store" } });
+      }
       return c.text("Web UI not built. Run `bun run build` in apps/web.", 404);
     });
   } else {

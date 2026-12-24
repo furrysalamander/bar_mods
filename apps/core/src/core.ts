@@ -286,7 +286,11 @@ export class BarCore {
   private async resolveModelRef(model: string): Promise<{ providerID: string; id: string }> {
     const providerID = this.runtime.providerID;
     if (model.startsWith(`${providerID}/`)) {
-      return { providerID, id: model.slice(providerID.length + 1) };
+      let id = model.slice(providerID.length + 1);
+      // Defensive: tolerate accidentally duplicated provider prefixes such as
+      // `litellm/litellm/local/qwen` from stale clients.
+      while (id.startsWith(`${providerID}/`)) id = id.slice(providerID.length + 1);
+      return { providerID, id };
     }
     const models = await this.listModels();
     const exact = models.find((candidate) => `${candidate.providerID}/${candidate.id}` === model);
