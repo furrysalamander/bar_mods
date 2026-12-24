@@ -1,0 +1,17 @@
+{
+  "name": "@bar-mods/bar-plugin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@bar-mods/shared": "workspace:*",
+    "@opencode/plugin": "2.6.7",
+    "effect": "4.1.0"
+  }
+}

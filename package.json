@@ -1,0 +1,27 @@
+{
+  "name": "bar-mods",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev:core": "bun --watch apps/core/src/index.ts",
+    "dev:web": "bun --cwd apps/web dev",
+    "dev:bot": "bun --watch apps/discord-bot/src/index.ts",
+    "build": "bun run --filter @bar-mods/web build",
+    "typecheck": "bun run --filter '*' typecheck",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@opencode/plugin": "2.6.7",
+    "@opencode/sdk": "2.6.7",
+    "effect": "4.1.0"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "@types/node": "latest",
+    "typescript": "5.9.3"
+  }
+}

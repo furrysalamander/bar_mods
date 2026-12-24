@@ -1,0 +1,16 @@
+{
+  "name": "@bar-mods/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "bun src/index.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@bar-mods/bar-plugin": "workspace:*",
+    "@bar-mods/opencode-runtime": "workspace:*",
+    "@bar-mods/shared": "workspace:*",
+    "hono": "4.10.4"
+  }
+}

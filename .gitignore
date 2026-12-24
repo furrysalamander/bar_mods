@@ -19,3 +19,11 @@ Beyond-All-Reason/*
 # Pre-built binaries (downloaded in CI)
 docker/opencode/opencode
 docker/opencode/opencode-*.tar.gz
+
+# TypeScript / Bun monorepo
+node_modules/
+dist/
+apps/web/dist/
+data-core/
+*.tsbuildinfo
+.env.local

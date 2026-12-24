@@ -1,0 +1,14 @@
+{
+  "name": "@bar-mods/discord-bot",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "bun src/index.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@bar-mods/shared": "workspace:*",
+    "discord.js": "14.24.2"
+  }
+}

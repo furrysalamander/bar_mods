@@ -20,16 +20,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - image: bar-mods-streamlit
+          - image: bar-mods-core
             context: .
-            dockerfile: docker/streamlit/Dockerfile
+            dockerfile: docker/core/Dockerfile
           - image: bar-mods-discord-bot
             context: .
             dockerfile: docker/discord-bot/Dockerfile
-          - image: bar-mods-opencode
-            context: docker/opencode
-            dockerfile: docker/opencode/Dockerfile
-            needs-opencode: "true"
           - image: bar-python-sandbox
             context: docker/python-sandbox
             dockerfile: docker/python-sandbox/Dockerfile
@@ -37,14 +33,6 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
-      - name: Download opencode binary (ARM64 musl)
-        if: matrix.needs-opencode == 'true'
-        run: |
-          curl -fsSL -o /tmp/opencode.tar.gz \
-            https://github.com/anomalyco/opencode/releases/latest/download/opencode-linux-arm64-musl.tar.gz
-          tar xzf /tmp/opencode.tar.gz -C docker/opencode/
-          file docker/opencode/opencode
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3

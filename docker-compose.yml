@@ -1,17 +1,25 @@
 services:
-  streamlit:
+  core:
     build:
       context: .
-      dockerfile: docker/streamlit/Dockerfile
+      dockerfile: docker/core/Dockerfile
     ports:
-      - "8501:8501"
+      - "8787:8787"
+    env_file: .env
+    environment:
+      BAR_MODS_WORKSPACE: /workspace
+      BAR_MODS_DATA_DIR: /data
+      BAR_WEB_DIST: /app/apps/web/dist
+      LITELLM_BASE_URL: ${LITELLM_BASE_URL:-http://llm-gateway.llm.svc.cluster.local:4000/v1}
     volumes:
-      - ./mods:/app/mods
-      - ./output:/app/output
-      - ./collections.json:/app/collections.json
+      - ./mods:/workspace/mods
+      - ./output:/workspace/output
+      - ./collections.json:/workspace/collections.json
+      - ./data/units:/workspace/data/units:ro
+      - ./advanced_modding_report.md:/workspace/advanced_modding_report.md:ro
+      - ./Beyond-All-Reason:/workspace/Beyond-All-Reason:ro
+      - core-data:/data
     restart: unless-stopped
-    networks:
-      - app-net
 
   discord-bot:
     build:
@@ -19,76 +27,14 @@ services:
       dockerfile: docker/discord-bot/Dockerfile
     env_file: .env
     environment:
-      - OPENCODE_URL=http://opencode:4096
-      - HOST_MODS_DIR=${HOST_MODS_DIR:-${PWD}/mods}
-      - HOST_DATA_UNITS_DIR=${HOST_DATA_UNITS_DIR:-${PWD}/data/units}
-      - HOST_SANDBOX_DIR=${HOST_SANDBOX_DIR:-${PWD}/volumes}
-    volumes:
-      - ./mods:/app/mods
-      - ./output:/app/output
-      - ./collections.json:/app/collections.json
-      - ./data/units:/app/data/units:ro
-      - ./volumes:/app/volumes
-      - /var/run/docker.sock:/var/run/docker.sock
+      CORE_URL: http://core:8787
+      BAR_DEFAULT_MODEL: ${BAR_DEFAULT_MODEL:-litellm/local/qwen}
     depends_on:
-      opencode:
-        condition: service_healthy
-        restart: true
+      - core
     restart: unless-stopped
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    networks:
-      - app-net
 
-  opencode:
-    build:
-      context: docker/opencode
-      dockerfile: Dockerfile
-    env_file: .env
-    environment:
-      - OPENCODE_SERVER_PASSWORD=${OPENCODE_SERVER_PASSWORD}
-      - OPENCODE_SERVER_USERNAME=${OPENCODE_SERVER_USERNAME:-opencode}
-      - LLAMA_API_URL=${LLAMA_API_URL}
-      - LLAMA_MODEL_ID=${LLAMA_MODEL_ID}
-      - LLM_API_KEY=${LLM_API_KEY}
-    volumes:
-      # Read-only reference repository
-      - ./Beyond-All-Reason:/workspace/Beyond-All-Reason:ro
-      # Modding guide (single source of truth)
-      - ./advanced_modding_report.md:/workspace/advanced_modding_report.md:ro
-      # Shared mod directories
-      - ./mods:/workspace/mods
-      # Opencode internal state (sessions, etc.)
-      - opencode-state:/home/opencode/.local/share/opencode
-      - opencode-config:/home/opencode/.config/opencode
-      # Bun/opencode runtime writable directories
-      - opencode-local-state:/home/opencode/.local/state
-      - opencode-cache:/home/opencode/.cache
-      - opencode-bun:/home/opencode/.bun
-    tmpfs:
-      - /tmp:size=64M
-    # Sandbox hardening
-    read_only: true
-    security_opt:
-      - no-new-privileges:true
-    cap_drop:
-      - ALL
-    # Allow reaching the host's llama.cpp server
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    healthcheck:
-      test: ["CMD", "sh", "/usr/local/bin/healthcheck.sh"]
-      interval: 3s
-      timeout: 3s
-      retries: 3
-      start_period: 1s
-    restart: unless-stopped
-    networks:
-      - app-net
-
-  # Build-only service — not a running container.
-  # Run `docker compose build python-sandbox` to create the image
-  # used by ContainerManager for sandboxed Python execution.
+  # Build-only service — not a long-running container.
+  # Used by the K8s sandbox spawner when BAR_SANDBOX_MODE=kubernetes.
   python-sandbox:
     build:
       context: docker/python-sandbox
@@ -97,13 +43,5 @@ services:
     profiles:
       - build-only
 
-networks:
-  app-net:
-    driver: bridge
-
 volumes:
-  opencode-state:
-  opencode-config:
-  opencode-local-state:
-  opencode-cache:
-  opencode-bun:
+  core-data:
