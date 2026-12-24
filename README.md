@@ -93,6 +93,7 @@ BAR_SANDBOX_MODE=local bun apps/core/src/index.ts
 | --- | --- |
 | `BAR_MODS_WORKSPACE` | Workspace root containing mods/output/unit data/BAR source |
 | `BAR_MODS_DATA_DIR` | Core state + OpenCode database directory |
+| `BAR_COLLECTIONS_FILE` / `BAR_COLLECTIONS_SEED` | Writable collections path and optional read-only seed file |
 | `BAR_MODS_DIR` / `BAR_OUTPUT_DIR` / `UNIT_DATA_DIR` / `BAR_SOURCE_DIR` | Path overrides |
 | `BAR_AGENTS_FILE` | Optional AGENTS.md override |
 | `LITELLM_BASE_URL` / `LITELLM_API_KEY` | LiteLLM gateway endpoint + key |

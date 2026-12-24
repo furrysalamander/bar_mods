@@ -38,6 +38,8 @@ export class BarCore {
   private readonly statePath: string;
   private readonly listeners = new Set<EventListener>();
   private readonly unitIndex: UnitSearchIndex;
+  private readonly collectionsPath: string;
+  private readonly collectionsSeed?: string;
   private eventLoop?: Promise<void>;
   private closed = false;
 
@@ -49,6 +51,8 @@ export class BarCore {
     mkdirSync(this.paths.outputDir, { recursive: true });
     this.state = loadState(this.statePath);
     this.unitIndex = new UnitSearchIndex(this.paths.unitsDir);
+    this.collectionsPath = process.env.BAR_COLLECTIONS_FILE ?? join(this.paths.workspaceDir, "collections.json");
+    this.collectionsSeed = process.env.BAR_COLLECTIONS_SEED;
   }
 
   startEventForwarding(): void {
@@ -166,11 +170,15 @@ export class BarCore {
   // ------------------------------------------------------------------
 
   getCollections(): CollectionsPayload {
-    return loadCollections(join(this.paths.workspaceDir, "collections.json"));
+    if (!existsSync(this.collectionsPath) && this.collectionsSeed && existsSync(this.collectionsSeed)) {
+      return loadCollections(this.collectionsSeed);
+    }
+    return loadCollections(this.collectionsPath);
   }
 
   putCollections(payload: CollectionsPayload): CollectionsPayload {
-    saveCollections(join(this.paths.workspaceDir, "collections.json"), payload);
+    mkdirSync(dirname(this.collectionsPath), { recursive: true });
+    saveCollections(this.collectionsPath, payload);
     return this.getCollections();
   }
 
