@@ -114,7 +114,8 @@ export class KubernetesSandbox {
       throw new Error(`Kubernetes ${method} ${path} failed (${response.status}): ${text.slice(0, 400)}`);
     }
     if (!text) return undefined as T;
-    if (headers.Accept === "text/plain") return text as unknown as T;
+    const contentType = response.headers.get("content-type") ?? "";
+    if (!contentType.includes("json")) return text as unknown as T;
     try {
       return JSON.parse(text) as T;
     } catch {
@@ -245,7 +246,7 @@ export class KubernetesSandbox {
           "GET",
           `/api/v1/namespaces/${encodeURIComponent(this.namespace)}/pods/${encodeURIComponent(podName)}/log?container=sandbox`,
           undefined,
-          { Accept: "text/plain" },
+          { Accept: "*/*" },
         );
         if (typeof stdout !== "string") stdout = String(stdout ?? "");
       } catch (error) {
